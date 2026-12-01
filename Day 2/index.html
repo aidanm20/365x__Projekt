@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Jiggly Blobs</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #0f172a; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  let width = (canvas.width = window.innerWidth);
+  let height = (canvas.height = window.innerHeight);
+
+  window.addEventListener("resize", () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  });
+
+  const mouse = { x: -9999, y: -9999 };
+  window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+  // Settings (same ideas as before)
+  const NUM_POINTS = 24;
+  const STIFFNESS = 0.08;
+  const DAMPING = 0.93;
+  const MOUSE_RADIUS = 120;
+  const MOUSE_FORCE = 0.35;
+
+  // ---------- Making a blob ----------
+  // Every blob is just an object holding its OWN position, speed, size, color and points.
+  function makeBlob() {
+    const radius = 50 + Math.random() * 110;       // different sizes
+    const speed = 0.2 + Math.random() * 0.6;       // different speeds
+    const dir = Math.random() * Math.PI * 2;       // different directions
+
+    const points = [];
+    for (let i = 0; i < NUM_POINTS; i++) {
+      points.push({
+        angle: (i / NUM_POINTS) * Math.PI * 2,
+        radius: radius,
+        velocity: 0,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    return {
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: Math.cos(dir) * speed,
+      vy: Math.sin(dir) * speed,
+      radius,
+      hue: Math.random() * 360,                    // different colors
+      points,
+    };
+  }
+
+  const blobs = [];
+  for (let i = 0; i < 7; i++) blobs.push(makeBlob());
+
+  // Click to poke every blob
+  window.addEventListener("click", () => {
+    blobs.forEach((b) => b.points.forEach((p) => (p.velocity += (Math.random() - 0.3) * 18)));
+  });
+
+  let time = 0;
+
+  // ---------- Moving + looping around the screen ----------
+  function moveBlob(b) {
+    b.x += b.vx;
+    b.y += b.vy;
+
+    // If a blob is fully off one side, put it just off the opposite side.
+    const margin = b.radius * 1.5;
+    if (b.x > width + margin) b.x = -margin;
+    else if (b.x < -margin) b.x = width + margin;
+    if (b.y > height + margin) b.y = -margin;
+    else if (b.y < -margin) b.y = height + margin;
+  }
+
+  // ---------- Blobs reacting when they touch ----------
+  function handleCollisions() {
+    for (let i = 0; i < blobs.length; i++) {
+      for (let j = i + 1; j < blobs.length; j++) {
+        const a = blobs[i];
+        const b = blobs[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = (a.radius + b.radius) * 0.8; // a bit squishy
+
+        if (dist < minDist && dist > 0) {
+          const nx = dx / dist; // direction pointing from a to b
+          const ny = dy / dist;
+
+          // 1. push them apart so they don't stay stuck together
+          const overlap = (minDist - dist) / 2;
+          a.x -= nx * overlap; a.y -= ny * overlap;
+          b.x += nx * overlap; b.y += ny * overlap;
+
+          // 2. if they're moving toward each other, bounce (swap speed along that line)
+          const approach = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+          if (approach < 0) {
+            a.vx += approach * nx; a.vy += approach * ny;
+            b.vx -= approach * nx; b.vy -= approach * ny;
+
+            // 3. make them jiggle from the hit
+            for (const blob of [a, b]) {
+              blob.points.forEach((p) => (p.velocity += (Math.random() - 0.3) * 6));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- Jelly physics for one blob (your old code, just using b) ----------
+  function updatePoints(b) {
+    const pts = b.points;
+
+    for (let i = 0; i < NUM_POINTS; i++) {
+      const p = pts[i];
+      const wobble = Math.sin(time + p.angle * 3 + p.phase) * (b.radius * 0.06);
+      p.velocity += (b.radius + wobble - p.radius) * STIFFNESS;
+
+      const px = b.x + Math.cos(p.angle) * p.radius;
+      const py = b.y + Math.sin(p.angle) * p.radius;
+      const dist = Math.hypot(px - mouse.x, py - mouse.y);
+      if (dist < MOUSE_RADIUS) {
+        p.velocity -= (1 - dist / MOUSE_RADIUS) * MOUSE_FORCE * 25;
+      }
+
+      p.velocity *= DAMPING;
+      p.radius += p.velocity;
+    }
+
+    for (let j = 0; j < 2; j++) {
+      for (let i = 0; i < NUM_POINTS; i++) {
+        const prev = pts[(i - 1 + NUM_POINTS) % NUM_POINTS];
+        const next = pts[(i + 1) % NUM_POINTS];
+        pts[i].radius = (prev.radius + pts[i].radius * 2 + next.radius) / 4;
+      }
+    }
+  }
+
+  // ---------- Drawing one blob ----------
+  function drawBlob(b) {
+    const coords = b.points.map((p) => ({
+      x: b.x + Math.cos(p.angle) * p.radius,
+      y: b.y + Math.sin(p.angle) * p.radius,
+    }));
+
+    ctx.beginPath();
+    ctx.moveTo(
+      (coords[0].x + coords[NUM_POINTS - 1].x) / 2,
+      (coords[0].y + coords[NUM_POINTS - 1].y) / 2
+    );
+    for (let i = 0; i < NUM_POINTS; i++) {
+      const curr = coords[i];
+      const next = coords[(i + 1) % NUM_POINTS];
+      ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) / 2, (curr.y + next.y) / 2);
+    }
+    ctx.closePath();
+
+    const grad = ctx.createRadialGradient(b.x - b.radius * 0.3, b.y - b.radius * 0.3, b.radius * 0.1, b.x, b.y, b.radius * 1.4);
+    grad.addColorStop(0, `hsl(${b.hue}, 90%, 65%)`);
+    grad.addColorStop(1, `hsl(${b.hue + 50}, 80%, 55%)`);
+
+    ctx.fillStyle = grad;
+    ctx.shadowColor = `hsla(${b.hue}, 90%, 60%, 0.5)`;
+    ctx.shadowBlur = 20;
+    ctx.fill();
+  }
+
+  // ---------- The loop ----------
+  function animate() {
+    ctx.clearRect(0, 0, width, height);
+    time += 0.04;
+
+    blobs.forEach(moveBlob);
+    handleCollisions();
+    blobs.forEach(updatePoints);
+    blobs.forEach(drawBlob);
+
+    requestAnimationFrame(animate); // inside the function this time!
+  }
+
+  animate();
+</script>
+</body>
+</html>

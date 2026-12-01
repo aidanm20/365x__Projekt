@@ -1,0 +1,136 @@
+/*
+
+DAY 1
+
+Today the goal was to create a series of pendulums that swing at different speeds to create cool patterns...
+
+I started out by looking through the MDN docs on Canvas as I hadn't really used it in a long time and I ended up 
+spending the first half of my time just on the first pendulum. I was able to create a static pendulum on my own but I
+needed Google to help with the math getting it to move. Since I didn't really have much time I just pasted it in and 
+it looks like it works like this. The line is connected to the bob since it's end position is set to bobX and bobY. And 
+to understand the movement it takes two parts. Firstly, we have a starting angle. In this program our starting angle is 
+45 degrees. Now for each frame, we can get an updated angle by adding our velocity to the angle, and the 
+velocity is the velocity plus acceleration. Now the SECOND thing we need to understand is the acceleration. The acceleration
+is gravity and the equation is angular acceleration = -(g / length) * sin(angle) (just take it for what it is man i cant explain 
+the equation). When the pendulum is far to one side, the sin(angle) is large, so it pulls back towards center (remember that the
+acceleration is negative since the negative sign). At the bottom, the angle is 0 and sin(0) = 0 so there is no pull, but the 
+pendulum is already moving so it goes to the other side.  
+
+I also struggled with figuring out how to get a bunch of pendulums after making one. I initially thought of having an array
+AV that has 20 different speeds, and then like give each one a different speed or something? Not really sure.. but then I made
+a pendulum array where I make each pendulum slightly longer to change the speed instead.Then we just wrap update in a for loop and
+the draw in a for loop for each pendulum.
+
+It's pretty fun but kind of a challenging day to start off especially with the time limit!!!!
+But it's pretty fun to play with ngl
+
+3/5
+
+*/
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Pendulum Wave</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background-color: #1a1a1a;
+    }
+    canvas {
+      background-color: #868686; 
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="pendulumCanvas" width="600" height="400"></canvas>
+
+<script>
+  const canvas = document.getElementById('pendulumCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // 1. Pendulum properties
+  const origin = { x: canvas.width / 2, y: 50 }; // Anchor point at top-center
+  const length = 350;          // Length of the rod in pixels
+  const bobRadius = 23;        // Size of the swinging weight
+  let angle = Math.PI / 8;     // Starting angle (60 degrees)
+  let angularVelocity = 0;     // Speed of swing
+  let angularAcceleration = 0; // Rate of speed change
+  const gravity = 0.2;         // Pull of gravity
+  const damping = 1;       // Air resistance (set to 1 for perpetual motion)
+
+  //let AV = [-.06,-.05,-.04,-.03,-.02,-.01,0,0.01,0.02,0.03,0.04,0.05,0.06]
+
+  const pendulums = [];
+    for (let i = 0; i < 20; i++) {
+    pendulums.push({
+        x: 60 + i * 24,                  
+        length: 150 + i * 6,   
+        angle: Math.PI / 3,             
+        angularVelocity: 0
+    });
+    }
+
+  function update() {
+ 
+    //   a = (-g / L) * sin(angle)
+    for (let i = 0; i < pendulums.length; i++) {
+      const p = pendulums[i];
+      p.angularAcceleration = (-gravity / p.length) * Math.sin(p.angle);
+      p.angularVelocity += p.angularAcceleration;
+      p.angularVelocity *= damping; 
+      p.angle += p.angularVelocity;
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < pendulums.length; i++) {
+      const p = pendulums[i]; 
+      
+ 
+      const bobX = p.x + p.length * Math.sin(p.angle);
+    const bobY = origin.y + p.length * Math.cos(p.angle);
+     //anchor
+    ctx.beginPath();
+    ctx.arc(p.x, origin.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = '#333';
+    ctx.fill();
+        //line
+    ctx.beginPath();
+    ctx.moveTo(p.x, origin.y);
+    ctx.lineTo(bobX, bobY);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#555';
+    ctx.stroke();
+        //bob
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, bobRadius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgb(0, 86, 179)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0056b3';
+    ctx.stroke();
+    }
+  }
+ 
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+ 
+  loop();
+</script>
+
+</body>
+</html>
